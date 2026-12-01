@@ -4,6 +4,16 @@ All notable changes to this package are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The breakpoints plugin prepended its `@custom-media` definitions to stylesheets imported with `?raw` or `?url`, which Vite loads as JavaScript, so any such import (a dev tool reading a site's CSS source, say) failed with a syntax error. Those imports are now left alone; ordinary and `?inline` CSS still get the breakpoints.
+
+### Adopting it in a site
+
+Nothing to do.
+
 ## [0.23.0] - 2026-11-22
 
 ### Added
