@@ -1,7 +1,8 @@
 /*
  * Breakpoint injection: Lightning CSS resolves @custom-media per stylesheet,
  * so the site's shared definitions are prepended to every CSS module before
- * transform.
+ * transform. Stylesheets imported with ?raw or ?url are left alone: Vite loads
+ * those as JavaScript, not CSS.
  */
 
 import { readFileSync } from "node:fs";
@@ -23,9 +24,15 @@ export function breakpointsPlugin(breakpoints) {
       breakpointsPath = path.resolve(resolved.root, breakpoints);
     },
     transform(code, id) {
-      const file = id.split("?")[0];
+      const [file, query = ""] = id.split("?");
 
-      if (!file.endsWith(".css") || file === breakpointsPath) return;
+      // ?raw and ?url imports of a stylesheet load as JavaScript (a string or
+      // an asset URL), not CSS, so prepending to them would corrupt them.
+      const loadsAsJavaScript = /(^|&)(raw|url)(&|=|$)/.test(query);
+
+      if (!file.endsWith(".css") || loadsAsJavaScript) return;
+
+      if (file === breakpointsPath) return;
 
       return readFileSync(breakpointsPath, "utf8") + code;
     },
