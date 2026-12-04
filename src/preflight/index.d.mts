@@ -18,6 +18,13 @@ export interface PreflightContext {
   metaContent: (html: string, key: string) => string;
 }
 
+export interface AccessCredentials {
+  /** The service token's Client ID. */
+  clientId: string;
+  /** The service token's Client Secret. */
+  clientSecret: string;
+}
+
 export interface PreflightOptions {
   /**
    * Apex host of the production deployment ("airspeed.co"); production-only
@@ -58,6 +65,11 @@ export interface PreflightOptions {
    * one is set; omit to skip the check.
    */
   analyticsMeasurementId?: string;
+  /**
+   * A Cloudflare Access service token, for an origin behind Access (a gated
+   * preview). Sent only to the origin being checked.
+   */
+  access?: AccessCredentials;
   /** Site-specific checks, run with the shared helpers before the summary. */
   extraChecks?: (context: PreflightContext) => Promise<void> | void;
 }
@@ -68,3 +80,12 @@ export interface PreflightOptions {
  * @returns the number of failed checks
  */
 export function runPreflight(options: PreflightOptions): Promise<number>;
+
+/**
+ * The Access service token from CF_ACCESS_CLIENT_ID and
+ * CF_ACCESS_CLIENT_SECRET, or undefined when neither is set. Throws when
+ * only one is set.
+ */
+export function accessFromEnv(
+  env?: Record<string, string | undefined>,
+): AccessCredentials | undefined;

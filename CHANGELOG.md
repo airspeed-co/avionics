@@ -4,6 +4,17 @@ All notable changes to this package are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Preflight can check an origin behind Cloudflare Access (a gated preview). `runPreflight` takes an `access` option, a service token (`{ clientId, clientSecret }`) sent only to the origin being checked, never to another host such as a CDN or the production `www` check. `accessFromEnv` reads it from `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, so every caller uses the same two names; `avionics preflight` reads them from the site's `.env` or the environment.
+- A run that lands on the Access login page now stops with one failure that says so, instead of failing every check against the login page.
+
+### Adopting it in a site
+
+Nothing to do for a public preview. For a gated one, create a service token in Zero Trust (Access > Service credentials), add a Service Auth policy with it to the preview's Access application, and put the two values in `.env` as `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`.
+
 ## [0.23.0] - 2026-11-22
 
 ### Added

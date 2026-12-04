@@ -112,7 +112,7 @@ describe("preflightOptions", () => {
   );
 
   it("checks production by default, with the config's inputs", () => {
-    expect(preflightOptions(config, site, [])).toEqual({
+    expect(preflightOptions(config, site, [], {})).toEqual({
       productionHost: "a.test",
       origin: undefined,
       apiEndpoints: ["/api/contact"],
@@ -129,6 +129,19 @@ describe("preflightOptions", () => {
     expect(() =>
       preflightOptions({ site: config.site }, site, ["--preview"]),
     ).toThrow(/previewOrigin/);
+  });
+
+  it("passes an Access service token from the environment", () => {
+    expect(preflightOptions(config, site, [], {}).access).toBeUndefined();
+    expect(
+      preflightOptions(config, site, ["--preview"], {
+        CF_ACCESS_CLIENT_ID: "id",
+        CF_ACCESS_CLIENT_SECRET: "secret",
+      }).access,
+    ).toEqual({ clientId: "id", clientSecret: "secret" });
+    expect(() =>
+      preflightOptions(config, site, [], { CF_ACCESS_CLIENT_ID: "id" }),
+    ).toThrow(/both/);
   });
 
   it("verifies analytics only when the config has the section", () => {

@@ -44,9 +44,43 @@
  * @property {string} [analyticsMeasurementId] GA4 measurement id the
  *   deployed bundle must carry; pass "" to fail until one is set, omit to
  *   skip the check
+ * @property {AccessCredentials} [access] a Cloudflare Access service token,
+ *   for an origin behind Access (a gated preview); sent only to the origin
+ *   being checked
  * @property {(context: PreflightContext) => Promise<void> | void} [extraChecks]
  *   site-specific checks, run with the shared helpers before the summary
  */
+
+/**
+ * @typedef {object} AccessCredentials
+ * @property {string} clientId the service token's Client ID
+ * @property {string} clientSecret the service token's Client Secret
+ */
+
+/**
+ * The Access service token from CF_ACCESS_CLIENT_ID and
+ * CF_ACCESS_CLIENT_SECRET, or undefined when neither is set. One alone is a
+ * mistake, so it throws rather than running unauthenticated.
+ *
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {AccessCredentials | undefined}
+ */
+export function accessFromEnv(env = process.env) {
+  const clientId = env.CF_ACCESS_CLIENT_ID;
+  const clientSecret = env.CF_ACCESS_CLIENT_SECRET;
+
+  if (!clientId && !clientSecret) {
+    return undefined;
+  }
+
+  if (!clientId || !clientSecret) {
+    throw new Error(
+      "Set both CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET, or neither.",
+    );
+  }
+
+  return { clientId, clientSecret };
+}
 
 /**
  * What a browser sends for a page navigation. Edge features that rewrite
@@ -78,14 +112,6 @@ function metaContent(html, key) {
 }
 
 /**
- * Fetches without following redirects, so redirect checks see the 3xx.
- * @param {string} url
- */
-async function head(url) {
-  return fetch(url, { method: "GET", redirect: "manual" });
-}
-
-/**
  * Runs the shared checks, printing one line per check and a summary.
  *
  * @param {PreflightOptions} options
@@ -99,6 +125,7 @@ export async function runPreflight({
   redirects = {},
   allowedScriptHosts = [],
   analyticsMeasurementId,
+  access,
   extraChecks,
 }) {
   const origin = (originOption ?? `https://${productionHost}`).replace(
@@ -106,6 +133,38 @@ export async function runPreflight({
     "",
   );
   const isProduction = new URL(origin).hostname === productionHost;
+  const accessHeaders = access
+    ? {
+        "cf-access-client-id": access.clientId,
+        "cf-access-client-secret": access.clientSecret,
+      }
+    : {};
+
+  /**
+   * fetch, with the Access service token on requests to the checked origin
+   * only: another host (an og:image on a CDN, the production www check)
+   * never sees it.
+   *
+   * @param {string} url
+   * @param {RequestInit & { headers?: Record<string, string> }} [init]
+   */
+  function request(url, init = {}) {
+    const sameOrigin = new URL(url).origin === origin;
+    const headers = sameOrigin
+      ? { ...accessHeaders, ...init.headers }
+      : init.headers;
+
+    return fetch(url, { ...init, headers });
+  }
+
+  /**
+   * Fetches without following redirects, so redirect checks see the 3xx.
+   *
+   * @param {string} url
+   */
+  function head(url) {
+    return request(url, { method: "GET", redirect: "manual" });
+  }
 
   let failures = 0;
 
@@ -124,11 +183,42 @@ export async function runPreflight({
     );
   }
 
+  /** Prints the summary line and returns the failure count. */
+  function summarize() {
+    console.log(
+      failures === 0
+        ? `\nAll checks passed against ${origin}`
+        : `\n${failures} check(s) failed against ${origin}`,
+    );
+
+    return failures;
+  }
+
   // --- Home page ---
-  const homeResponse = await fetch(`${origin}/`, {
+  const homeResponse = await request(`${origin}/`, {
     headers: NAVIGATION_HEADERS,
   });
   const html = await homeResponse.text();
+
+  // Access answers an unauthenticated request with a redirect to its login
+  // page, which fetch follows to a 200. Every check after this one would
+  // then fail against the login page instead of the site, so stop here
+  // with the reason.
+  const blockedByAccess =
+    homeResponse.url !== "" &&
+    new URL(homeResponse.url).hostname.endsWith(".cloudflareaccess.com");
+
+  if (blockedByAccess) {
+    report(
+      false,
+      "reached the site past Cloudflare Access",
+      access
+        ? "the service token was refused; is it in the application's Service Auth policy?"
+        : "the origin is behind Access; set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET",
+    );
+
+    return summarize();
+  }
 
   report(
     homeResponse.status === 200,
@@ -160,7 +250,7 @@ export async function runPreflight({
       continue;
     }
 
-    const image = await fetch(imageUrl);
+    const image = await request(imageUrl);
     const type = image.headers.get("content-type") ?? "";
 
     report(
@@ -231,7 +321,7 @@ export async function runPreflight({
   let brokenAssets = 0;
 
   for (const path of assetPaths) {
-    const response = await fetch(`${origin}${path}`);
+    const response = await request(`${origin}${path}`);
 
     if (response.status !== 200) {
       brokenAssets += 1;
@@ -247,7 +337,7 @@ export async function runPreflight({
 
   // --- Well-known files ---
   for (const path of wellKnownFiles) {
-    const response = await fetch(`${origin}${path}`);
+    const response = await request(`${origin}${path}`);
 
     report(
       response.status === 200,
@@ -260,7 +350,7 @@ export async function runPreflight({
   // The sitemap states the pages that should exist (generated by the Vite
   // preset's sitemap option), so a listed page that fails to prerender is
   // caught here instead of going unnoticed until Search Console flags it.
-  const sitemapXml = await (await fetch(`${origin}/sitemap.xml`)).text();
+  const sitemapXml = await (await request(`${origin}/sitemap.xml`)).text();
   const sitemapPaths = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
     ([, loc]) => new URL(loc).pathname,
   );
@@ -268,7 +358,7 @@ export async function runPreflight({
   let brokenSitemapUrls = 0;
 
   for (const path of sitemapPaths) {
-    const response = await fetch(`${origin}${path}`);
+    const response = await request(`${origin}${path}`);
 
     if (response.status !== 200) {
       brokenSitemapUrls += 1;
@@ -295,7 +385,7 @@ export async function runPreflight({
 
     targetPage.hash = "";
 
-    const targetResponse = await fetch(targetPage.href);
+    const targetResponse = await request(targetPage.href);
 
     if (targetResponse.status !== 200) {
       brokenRedirects += 1;
@@ -328,7 +418,7 @@ export async function runPreflight({
   }
 
   // --- Unknown paths are hard 404s ---
-  const missing = await fetch(`${origin}/definitely-not-a-page`);
+  const missing = await request(`${origin}/definitely-not-a-page`);
 
   report(
     missing.status === 404,
@@ -338,7 +428,7 @@ export async function runPreflight({
 
   // --- Form APIs reject non-POST ---
   for (const path of apiEndpoints) {
-    const response = await fetch(`${origin}${path}`);
+    const response = await request(`${origin}${path}`);
 
     report(
       response.status === 405,
@@ -383,7 +473,7 @@ export async function runPreflight({
     for (const path of scripts) {
       if (!analyticsMeasurementId) break;
 
-      const body = await (await fetch(`${origin}${path}`)).text();
+      const body = await (await request(`${origin}${path}`)).text();
 
       if (body.includes(analyticsMeasurementId)) {
         found = true;
@@ -411,11 +501,5 @@ export async function runPreflight({
     });
   }
 
-  console.log(
-    failures === 0
-      ? `\nAll checks passed against ${origin}`
-      : `\n${failures} check(s) failed against ${origin}`,
-  );
-
-  return failures;
+  return summarize();
 }
