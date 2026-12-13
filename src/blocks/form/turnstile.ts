@@ -145,11 +145,17 @@ export function useTurnstile(
   // fold, and most visitors never submit). A failure here is not surfaced:
   // getToken retries at submit time and reports the failure to the visitor
   // then.
+  //
+  // The observer watches the form, not the widget container: sites hide the
+  // empty container (`.form-turnstile:empty { display: none }`) so it adds
+  // no gap, and an element without a box never intersects, which would leave
+  // the warm-up waiting for a submit that it was meant to get ahead of.
   useEffect(() => {
     if (!siteKey || !container.current) {
       return;
     }
 
+    const target = container.current.closest("form") ?? container.current;
     const warmUp = () => ensureWidget().catch(() => undefined);
 
     let observer: IntersectionObserver | undefined;
@@ -168,7 +174,7 @@ export function useTurnstile(
         // the visitor has scrolled to the form and started typing.
         { rootMargin: "100%" },
       );
-      observer.observe(container.current);
+      observer.observe(target);
     }
 
     return () => {

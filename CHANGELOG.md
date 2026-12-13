@@ -15,6 +15,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Nothing to do for a public preview. For a gated one, create a service token in Zero Trust (Access > Service credentials), add a Service Auth policy with it to the preview's Access application, and put the two values in `.env` as `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`.
 
+## [0.23.2] - 2026-12-13
+
+### Fixed
+
+- Turnstile's warm-up watched the widget container, which a site hides while it is empty (`.form-turnstile:empty { display: none }`) so it adds no gap. An element without a box never intersects, so on those sites the widget only loaded at submit time, slowing the first send and risking a verification error. The warm-up now watches the form the container sits in.
+
+### Adopting it in a site
+
+Nothing to do. Sites that hide the empty container get the warm-up back; the rest see no change.
+
+## [0.23.1] - 2026-12-04
+
+### Fixed
+
+- The breakpoints plugin prepended its `@custom-media` definitions to stylesheets imported with `?raw` or `?url`, which Vite loads as JavaScript, so any such import (a dev tool reading a site's CSS source, say) failed with a syntax error. Those imports are now left alone; ordinary and `?inline` CSS still get the breakpoints.
+
+### Adopting it in a site
+
+Nothing to do.
+
 ## [0.23.0] - 2026-11-22
 
 ### Added
@@ -90,6 +110,8 @@ Initial release, extracted from the airspeed.co website.
 - Cloudflare Worker contact handler: `createContactHandler`, `sendEmail` (Resend), `rewriteOpenGraph`.
 - Five entry points, one level deep, one per runtime concern: `./blocks`, `./domain`, `./hooks`, `./utils`, `./worker`.
 
+[0.23.2]: https://github.com/airspeed-co/avionics/releases/tag/v0.23.2
+[0.23.1]: https://github.com/airspeed-co/avionics/releases/tag/v0.23.1
 [0.23.0]: https://github.com/airspeed-co/avionics/releases/tag/v0.23.0
 [0.22.0]: https://github.com/airspeed-co/avionics/releases/tag/v0.22.0
 [0.21.0]: https://github.com/airspeed-co/avionics/releases/tag/v0.21.0

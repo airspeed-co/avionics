@@ -1,6 +1,6 @@
 {
   "name": "@airspeed-co/avionics",
-  "version": "0.23.0",
+  "version": "0.23.2",
   "description": "Shared structural core for Airspeed Co. websites: form blocks, validation, head baking, the Cloudflare Worker contact handler, and the site tooling commands. Ships raw Preact + TypeScript source; the consuming site's Vite compiles it.",
   "type": "module",
   "license": "MIT",
@@ -78,6 +78,8 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260730.1",
+    "@emnapi/core": "1.11.3",
+    "@emnapi/runtime": "1.11.3",
     "@preact/preset-vite": "^2.10.6",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/preact": "^3.2.4",

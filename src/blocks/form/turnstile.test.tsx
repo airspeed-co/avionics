@@ -8,7 +8,7 @@ import { buildContactFormFields } from "../../domain/contact-form";
 
 /*
  * The Turnstile warm-up is deliberately lazy: the widget script loads when
- * the form container nears the viewport, not at hydration, because the
+ * the form nears the viewport, not at hydration, because the
  * challenge's main-thread work was costing real Total Blocking Time on
  * every page load. These tests pin the IntersectionObserver wiring, which
  * no browser-based check can exercise in a hidden tab (observers only fire
@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 describe("Turnstile warm-up", () => {
-  it("observes the form container instead of loading on mount", async () => {
+  it("observes the form instead of loading on mount", async () => {
     await renderFormWithTurnstile();
 
     expect(turnstileScript()).toBeNull();
@@ -106,10 +106,13 @@ describe("Turnstile warm-up", () => {
     const [observer] = MockIntersectionObserver.instances;
 
     expect(observer).toBeDefined();
-    expect(observer.observed[0]).toHaveClass("form-turnstile");
+    // Not the widget container: sites hide it while it is empty, and an
+    // element with no box never intersects.
+    expect(observer.observed[0]).toHaveClass("form");
+    expect(observer.observed[0].tagName).toBe("FORM");
   });
 
-  it("loads the widget script when the container nears the viewport", async () => {
+  it("loads the widget script when the form nears the viewport", async () => {
     await renderFormWithTurnstile();
 
     const [observer] = MockIntersectionObserver.instances;
