@@ -119,6 +119,8 @@ A site's `package.json` scripts call them:
 }
 ```
 
+`preflight` reaches a preview behind Cloudflare Access with a service token: set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in `.env` (or the environment, in CI), and add the token to the Access application's Service Auth policy. The token is sent only to the origin being checked.
+
 `screens` and `favicons` use the site's own `playwright` and `sharp`. `placeholders` passes in the template repo itself, where `site.domain` is still `example.com`; add it to a client site's `verify` script.
 
 ## One property order
