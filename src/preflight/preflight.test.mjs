@@ -75,6 +75,73 @@ describe("runPreflight behind Cloudflare Access", () => {
     }
   });
 
+  it("keeps the token off a redirect to another host", async () => {
+    const elsewhere = "https://elsewhere.b.test/landing";
+
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) =>
+        String(url) === `${ORIGIN}/`
+          ? respond("", String(url), {
+              status: 302,
+              headers: { location: elsewhere },
+            })
+          : respond("<h1>A</h1><title>A</title>", String(url)),
+      ),
+    );
+
+    await runPreflight({
+      productionHost: "a.test",
+      origin: ORIGIN,
+      access: ACCESS,
+    });
+
+    const calls = headersByUrl();
+    const [, homeHeaders] = calls.find(([url]) => url === `${ORIGIN}/`) ?? [];
+    const elsewhereCall = calls.find(([url]) => url === elsewhere);
+
+    // Preflight follows the redirect itself rather than leaving it to
+    // fetch, which would forward the token to the other host.
+    expect(elsewhereCall).toBeDefined();
+    expect(homeHeaders).toMatchObject({ "cf-access-client-secret": "secret" });
+    expect(elsewhereCall?.[1] ?? {}).not.toHaveProperty(
+      "cf-access-client-secret",
+    );
+  });
+
+  it("says the token was refused without sending it to the login page", async () => {
+    const login =
+      "https://team.cloudflareaccess.com/cdn-cgi/access/login/preview.a.test";
+    const lines = /** @type {string[]} */ ([]);
+
+    vi.spyOn(console, "log").mockImplementation((line) => lines.push(line));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) =>
+        String(url) === login
+          ? respond("<title>Sign in</title>", login)
+          : respond("", String(url), {
+              status: 302,
+              headers: { location: login },
+            }),
+      ),
+    );
+
+    const failures = await runPreflight({
+      productionHost: "a.test",
+      origin: ORIGIN,
+      access: ACCESS,
+    });
+
+    const [, loginHeaders] =
+      headersByUrl().find(([url]) => url === login) ?? [];
+
+    expect(failures).toBe(1);
+    expect(lines.join("\n")).toMatch(/service token was refused/);
+    expect(loginHeaders ?? {}).not.toHaveProperty("cf-access-client-secret");
+  });
+
   it("stops with the reason when it lands on the Access login page", async () => {
     const lines = /** @type {string[]} */ ([]);
 

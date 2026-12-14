@@ -82,6 +82,9 @@ export function accessFromEnv(env = process.env) {
   return { clientId, clientSecret };
 }
 
+/** fetch's own limit, kept when preflight follows redirects itself. */
+const MAX_REDIRECTS = 20;
+
 /**
  * What a browser sends for a page navigation. Edge features that rewrite
  * HTML (Cloudflare's analytics beacon injection, for one) key on the Accept
@@ -141,20 +144,57 @@ export async function runPreflight({
     : {};
 
   /**
+   * The headers for one request: the given ones, plus the Access service
+   * token when the URL is on the checked origin.
+   *
+   * @param {string} url
+   * @param {Record<string, string>} [headers]
+   */
+  function headersFor(url, headers) {
+    const sameOrigin = new URL(url).origin === origin;
+
+    return sameOrigin ? { ...accessHeaders, ...headers } : headers;
+  }
+
+  /**
    * fetch, with the Access service token on requests to the checked origin
    * only: another host (an og:image on a CDN, the production www check)
    * never sees it.
    *
+   * fetch keeps custom headers when it follows a redirect to another host
+   * (it strips only Authorization), so a followed redirect off the origin
+   * would carry the token with it. With a token set, redirects are followed
+   * here instead, one hop at a time, and each hop gets the token only if it
+   * is on the origin.
+   *
    * @param {string} url
    * @param {RequestInit & { headers?: Record<string, string> }} [init]
    */
-  function request(url, init = {}) {
-    const sameOrigin = new URL(url).origin === origin;
-    const headers = sameOrigin
-      ? { ...accessHeaders, ...init.headers }
-      : init.headers;
+  async function request(url, init = {}) {
+    if (!access || init.redirect === "manual") {
+      return fetch(url, { ...init, headers: headersFor(url, init.headers) });
+    }
 
-    return fetch(url, { ...init, headers });
+    let target = url;
+
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      const response = await fetch(target, {
+        ...init,
+        redirect: "manual",
+        headers: headersFor(target, init.headers),
+      });
+      const location = response.headers.get("location");
+      const isRedirect =
+        response.status >= 300 && response.status < 400 && location !== null;
+
+      if (!isRedirect) {
+        return response;
+      }
+
+      target = new URL(location, target).href;
+    }
+
+    throw new Error(`More than ${MAX_REDIRECTS} redirects from ${url}`);
   }
 
   /**

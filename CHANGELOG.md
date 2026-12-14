@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Preflight can check an origin behind Cloudflare Access (a gated preview). `runPreflight` takes an `access` option, a service token (`{ clientId, clientSecret }`) sent only to the origin being checked, never to another host such as a CDN or the production `www` check. `accessFromEnv` reads it from `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, so every caller uses the same two names; `avionics preflight` reads them from the site's `.env` or the environment.
+- Preflight can check an origin behind Cloudflare Access (a gated preview). `runPreflight` takes an `access` option, a service token (`{ clientId, clientSecret }`) sent only to the origin being checked, never to another host such as a CDN or the production `www` check. With a token set, preflight follows redirects itself, so a redirect off the origin does not carry the token with it (fetch forwards custom headers across hosts). `accessFromEnv` reads it from `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, so every caller uses the same two names; `avionics preflight` reads them from the site's `.env` or the environment.
 - A run that lands on the Access login page now stops with one failure that says so, instead of failing every check against the login page.
 
 ### Adopting it in a site
